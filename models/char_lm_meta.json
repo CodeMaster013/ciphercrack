@@ -1,0 +1,10 @@
+{
+  "vocab_size": 29,
+  "bos_id": 28,
+  "context_len": 6,
+  "english_ref": -2.8949174525748407,
+  "random_ref": -5.89756607218335,
+  "english_std": 0.06936180434191223,
+  "random_std": 0.2097523870609734,
+  "note": "mean natural-log probability per character"
+}

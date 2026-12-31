@@ -1,0 +1,4 @@
+# Build the final binary as a self-contained static-PIE ELF with no shared
+# library dependencies. See scripts/static-linker.sh for the link rewrite.
+[target.x86_64-unknown-linux-gnu]
+linker = "scripts/static-linker.sh"

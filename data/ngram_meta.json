@@ -1,0 +1,23 @@
+{
+  "corpus_books": 56,
+  "corpus_letters": 34180964,
+  "quadgrams": {
+    "order": 4,
+    "entries": 456976,
+    "seen": 389373,
+    "total": 4224127912,
+    "floor": -11.625737060717677,
+    "english_ref": -4.234801545739174,
+    "random_ref": -8.289706987142562,
+    "sample_score": -4.869353294372559
+  },
+  "quintgrams": {
+    "order": 5,
+    "entries": 11881376,
+    "total": 34180740,
+    "floor": -9.533781460796588,
+    "english_ref": -4.863750777641932,
+    "random_ref": -9.376260109742482,
+    "sample_score": -5.92630672454834
+  }
+}

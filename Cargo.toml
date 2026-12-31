@@ -1,0 +1,33 @@
+[package]
+name = "ciphercrack"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Deterministic, offline, single-binary classical cipher cracking system"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+ort = "=2.0.0-rc.15"       # ONNX Runtime inference (statically linked, embedded models)
+rayon = "1.10"            # data-parallel brute force & multi-start search
+clap = { version = "4", features = ["derive", "env"] }
+thiserror = "2"
+anyhow = "1"
+rand = "0.8"
+base64 = "0.23"
+data-encoding = "2"       # hex, base32, custom encodings
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+criterion = "0.5"
+assert_cmd = "2"
+
+[[bench]]
+name = "solve_bench"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = false
