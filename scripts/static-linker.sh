@@ -12,6 +12,12 @@
 # so build tooling keeps normal dynamic linking (including OpenSSL for the
 # ort-sys build script).
 #
+# Requirements: a glibc-based Linux target with static archives installed
+# (libc.a, libm.a, libgcc.a, libgcc_eh.a, libstdc++.a). This does not work on
+# musl targets (e.g. Alpine) or minimal containers without those archives; for
+# development on such systems override the linker with `cc` instead (see
+# README.md).
+#
 # Configured in .cargo/config.toml:
 #   [target.x86_64-unknown-linux-gnu]
 #   linker = "scripts/static-linker.sh"

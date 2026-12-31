@@ -1,9 +1,11 @@
 //! Held-out corpus solve-rate check.
 //!
-//! The text is the opening of A Tale of Two Cities (Project Gutenberg #98),
-//! which is in the classifier's held-out validation split (the last six
-//! corpus books by filename) rather than its training split. It is not used
-//! by any unit fixture.
+//! The text is an excerpt from Jane Eyre (Project Gutenberg #1260), which is
+//! neither in the 56-book n-gram corpus (`data/corpus`) nor in the classifier's
+//! 50-book training split or 6-book validation split (`pg_779`, `pg_829`,
+//! `pg_84`, `pg_8800`, `pg_932`, `pg_98`). It is therefore genuinely unseen by
+//! both the ML fingerprint classifier and the statistical/n-gram paths, and is
+//! not used by any unit fixture.
 
 use ciphercrack::config::Config;
 use ciphercrack::encoding::bytes_to_lossless_string;
@@ -16,7 +18,7 @@ use ciphercrack::solvers::transposition::{
 use ciphercrack::solvers::xor::xor_bytes;
 use ciphercrack::{crack, dispatch::CipherType};
 
-const HELD_OUT_PLAIN: &str = "It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity, it was the season of Light, it was the season of Darkness, it was the spring of hope, it was the winter of despair, we had everything before us, we had nothing before us, we were all going direct to Heaven, we were all going direct the other way--in short, the period was so far like the present period, that some of its noisiest authorities insisted on its being received, for good or for evil, in the superlative degree of comparison only. There were a king with a large jaw and a queen with a plain face, on the throne of England; there were a king with a large jaw and a queen with a fair face, on the throne of France.";
+const HELD_OUT_PLAIN: &str = "John had not much affection for his mother and sisters, and an antipathy to me. He bullied and punished me; not two or three times in the week, nor once or twice in the day, but continually: every nerve I had feared him, and every morsel of flesh in my bones shrank when he came near. There were moments when I was bewildered by the terror he inspired, because I had no appeal whatever against either his menaces or his inflictions; the servants did not like to offend their young master by taking my part against him, and Mrs. Reed was blind and deaf on the subject: she never saw him strike or heard him abuse me, though he did both now and then in her very presence, more frequently, however, behind her back.";
 
 fn map_letters(text: &str, map: &[u8; 26]) -> String {
     text.chars()

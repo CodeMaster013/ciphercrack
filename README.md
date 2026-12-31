@@ -16,8 +16,14 @@ network I/O.
 Requirements for building from source:
 
 - Rust 1.85+ (built and verified with `rustc 1.95.0`)
-- A C compiler / linker (`cc`) and static glibc, libm, libgcc and libstdc++
-  archives (for the static-PIE link in `scripts/static-linker.sh`)
+- A C compiler / linker (`cc`) on a **glibc-based Linux** target, plus static
+  glibc, libm, libgcc and libstdc++ archives (`libc.a`, `libm.a`,
+  `libstdc++.a`, `libgcc.a`, `libgcc_eh.a`) for the static-PIE link in
+  `scripts/static-linker.sh`. This wrapper does **not** support musl targets
+  (such as Alpine) or minimal containers that omit the static archives;
+  install your distribution's static libc/libstdc++ packages (for example
+  `glibc-static` and `libstdc++-static` on Fedora/RHEL) or use the dynamic
+  link override below.
 - The `ort` crate's cached `libonnxruntime.a` (fetched and cached by `ort-sys`
   at build time; runtime never downloads anything)
 
@@ -59,6 +65,31 @@ command line, for example:
 ```sh
 cargo build --release --config 'target.x86_64-unknown-linux-gnu.linker="cc"'
 ```
+
+If the static-PIE link fails with `cannot find -lc`, `cannot find -lm`, or
+`cannot find -lstdc++`, the required static archives are not installed (or you
+are on a musl-based system); the dynamic override above still produces a
+working development binary.
+
+### Why is the release binary ~80 MiB?
+
+The size is expected for a self-contained ML-capable binary, not a build error:
+
+- the embedded n-gram tables account for ~49 MB (~59% of the binary):
+  `quintgrams.bin` 47.5 MB + `quadgrams.bin` 1.8 MB, stored as raw `f32`
+  arrays; the two ONNX models are only ~27 KB combined;
+- the rest is mostly the statically linked ONNX Runtime C++ inference engine
+  (`libonnxruntime.a`, including kernels/operators this crate does not call)
+  plus static glibc/libstdc++/libgcc, which would otherwise be dynamic
+  libraries.
+
+Everything is embedded so the binary has no shared-library or runtime data-file
+dependencies and performs no network I/O. The runtime `--no-ml` flag disables
+ONNX inference but still uses this same binary. A future compile-time
+statistical-only build profile that omits `ort` (and therefore the ONNX
+Runtime library) and ships only the 1.8 MB 4-gram table instead of the 47.5 MB
+5-gram table could plausibly reach roughly 5–10 MiB; that profile is not part
+of 0.1.0.
 
 ## CLI
 
@@ -202,16 +233,26 @@ Pipeline order:
 Both tables use the compact little-endian `NGM1` format (24-byte header +
 `26^order` `f32` log10 values), loaded from embedded bytes at compile time.
 
-| Table | Order | Entries | Total count | Floor | English ref | Random ref |
-|---|---:|---:|---:|---:|---:|---:|
-| `data/quadgrams.bin` | 4 | 456,976 | 4,224,127,912 | -11.6257 | -4.2348 | -8.2897 |
-| `data/quintgrams.bin` | 5 | 11,881,376 | 34,180,740 | -9.5338 | -4.8638 | -9.3763 |
+| Table | Order | Entries | Populated slots | Total count | Floor | English ref | Random ref |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `data/quadgrams.bin` | 4 | 456,976 | 389,373 (85.2%) | 4,224,127,912 | -11.6257 | -4.2348 | -8.2897 |
+| `data/quintgrams.bin` | 5 | 11,881,376 | 691,286 (5.8%) | 34,180,740 | -9.5338 | -4.8638 | -9.3763 |
 
 - 4-grams derive from the canonical Practical Cryptography quadgram table
   (`data/english_quadgrams.txt`, `QUADGRAM COUNT` format; the Rust parser also
-  supports this text format).
+  supports this text format). Its 4.22B counts cover 85.2% of all slots, so the
+  4-gram signal is dense.
 - 5-grams are counted from the cleaned 56-book Project Gutenberg corpus in
-  `data/corpus` (34.18M letters).
+  `data/corpus` (34.18M letters). Because 11.88M possible 5-grams are far more
+  numerous, only 691,286 slots (5.8%) are observed; the remaining 94.2% fall
+  back to the floor of -9.5338. The floor and calibration handle this, but the
+  5-gram signal is inherently sparser/noisier than the 4-gram signal. The
+  adaptive order policy (4-gram for inputs under 100 chars) mitigates this by
+  preferring the denser table on short samples.
+- Only the 4- and 5-gram tables ship in 0.1.0; 6-gram scoring is a future
+  enhancement, not implemented. The adaptive policy therefore chooses between
+  4 and 5 (length <100 → 4, ≥100 → 5), and `--ngram-order 6` clamps to 5 with
+  a warning.
 - Quality is calibrated between `random_ref` and `english_ref`:
   `q = clamp((score - random_ref) / (english_ref - random_ref), 0, 1)`; the
   same calibration is applied to the entropy-weighted score when
@@ -311,13 +352,15 @@ Coverage:
     `--ngram-order` 4/5/6 clamp and invalid value, `--max-depth 1`,
     `--entropy-term`, error paths, and a columnar ML+NLM pipeline regression.
   - `held_out_corpus.rs` (2): held-out corpus solve rate and scoring sanity.
-    The held-out text is from *A Tale of Two Cities* (Gutenberg #98), which is
-    in the classifier's validation split. The test solves 6/7 cipher families
-    exactly (Caesar, Affine, Vigenère, Rail Fence, Columnar, XOR). The
-    substitution case reports high confidence (`1.000`) with a prefix-perfect
-    plaintext but cannot uniquely recover letters that do not appear in the
-    713-character sample (Q and Z are absent), so exact full-string recovery
-    is information-theoretically ambiguous for those two letters.
+    The held-out text is a 712-character excerpt from *Jane Eyre* (Project
+    Gutenberg #1260), which is outside the 56-book n-gram corpus, the
+    classifier's 50-book training split, and its 6-book validation split — so
+    both the statistical path and the ML fingerprint classifier see it for the
+    first time. The test solves 6/7 cipher families exactly (Caesar, Affine,
+    Vigenère, Rail Fence, Columnar, XOR). The substitution case reports high
+    confidence (`0.969`) and readable plaintext, but cannot uniquely recover X
+    and Z, which do not occur in the excerpt, so exact full-string recovery is
+    information-theoretically ambiguous for those two letters.
 
 Current result: **97 passed, 0 failed** (63 unit + 34 integration; doc-tests
 0), zero compiler warnings. Running `cargo test` passes with the static linker
@@ -365,7 +408,7 @@ $ cargo build --release
     warnings: 0
 
 $ file target/release/ciphercrack
-target/release/ciphercrack: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, for GNU/Linux 4.4.0, BuildID[sha1]=3ac47a13976687194bfe5fc2eb575714a9f5ec53, not stripped
+target/release/ciphercrack: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, for GNU/Linux 4.4.0, BuildID[sha1]=71a20fb163020508c32bbc09bdcdabf8e7e5f68f, not stripped
 
 $ ldd target/release/ciphercrack
         statically linked
@@ -373,7 +416,7 @@ $ ldd target/release/ciphercrack
 
 `readelf -d target/release/ciphercrack` contains zero `NEEDED` entries; dynamic
 symbol table has only the reserved null entry (static PIE). Binary size is
-83,519,048 bytes (~80 MiB), including statically linked ONNX Runtime and the
+83,524,000 bytes (~80 MiB), including statically linked ONNX Runtime and the
 embedded n-gram tables/models. There is no `libstdc++.so`, `libm.so`,
 `libgcc_s.so` or ONNX Runtime shared library dependency.
 
@@ -430,7 +473,7 @@ recover the full plaintext (covered in `tests/fixtures_and_pipeline.rs`).
 
 ```text
 $ cargo test
-   unittests src/lib.rs       62 passed; 0 failed
+   unittests src/lib.rs       63 passed; 0 failed
    unittests src/main.rs       0 passed; 0 failed
    tests/encodings.rs          5 passed; 0 failed
    tests/fixtures_and_pipeline.rs  12 passed; 0 failed
@@ -481,19 +524,28 @@ were used instead, plus static checks:
   `.cargo/config.toml` selects `scripts/static-linker.sh`, which rewrites only
   the final `ciphercrack` link into a static-PIE link with static glibc, libm,
   libgcc, libgcc_eh and libstdc++. Build scripts, proc-macros and test/bench
-  binaries stay normally linked. This requires the system static archives
-  (`libc.a`, `libm.a`, GCC's `libstdc++.a`, `libgcc.a`, `libgcc_eh.a`).
-- **`ort` session mutability**: `ort` `2.0.0-rc.15`'s `Session::run` takes
+  binaries stay normally linked. This requires a glibc target and the system
+  static archives (`libc.a`, `libm.a`, GCC's `libstdc++.a`, `libgcc.a`,
+  `libgcc_eh.a`); it does not work on musl-based distros or minimal containers
+  without those archives (use the dynamic linker override for development
+  there).
+- **`ort` pinned to a release candidate**: `ort` is pinned to `=2.0.0-rc.15`
+  because 2.0 stable has not shipped. Its `Session::run` currently takes
   `&mut self`, so each embedded ONNX session is wrapped in `Mutex<Session>`
-  solely for FFI access serialization. No `Arc<Mutex<_>>` or shared mutable
-  search state exists; optimizer/search state is local or seeded per restart
-  and deterministically reduced.
-- **Shared ONNX Runtime environment**: `ort` supports one environment per
-  process, managed in `src/ort_env.rs` via `OnceLock<Result<Environment,
-  String>>`.
-- **Adaptive n-gram order**: 6-gram tables are not shipped; `--ngram-order 6`
-  clamps to 5 and reports a warning rather than silently using an unavailable
-  table.
+  solely for FFI access serialization (no `Arc<Mutex<_>>` or shared mutable
+  search state; optimizer/search state is local or seeded per restart and
+  deterministically reduced). `ort` also supports one environment per process,
+  managed in `src/ort_env.rs` via `OnceLock<Result<Environment, String>>`.
+  Upgrade path: before bumping the pin, read the `ort` release notes for
+  `Session`/`Session::run` and environment API changes, adjust the two
+  call sites (`fingerprint/ml_classifier.rs` and `scoring/nlm_verifier.rs`),
+  rerun the embedded-model parity tests and benchmarks, and confirm the static
+  `libonnxruntime.a` artifact still matches the new `ort-sys` version. The pin
+  comment in `Cargo.toml` also points at the crate's releases.
+- **Adaptive n-gram order**: only 4- and 5-gram tables ship in 0.1.0. The
+  adaptive policy chooses between them by input length; 6-gram support is a
+  future enhancement, and `--ngram-order 6` clamps to 5 and reports a warning
+  rather than silently using an unavailable table.
 - **Input whitespace**: trailing whitespace (typically the newline at the end
   of a text file) is trimmed during input preparation, but leading whitespace
   is preserved because it can be a real character in transposition
@@ -516,8 +568,9 @@ were used instead, plus static checks:
   and width-10 columnar candidates can differ by a few thousandths while both
   clamp to quality 1.0. Top-k NLM ranking therefore sorts by blended
   confidence, then n-gram score, then NLM score, then key/plaintext.
-- **Held-out substitution ambiguity**: the held-out 713-character sample lacks
-  Q and Z, so exact full-key recovery is impossible from that sample; the
-  solver still recovers a readable plaintext with all occurring letters
-  correct and high confidence. This is documented in the held-out test rather
-  than hidden by loosening other solver tests.
+- **Held-out substitution ambiguity**: the held-out 712-character *Jane Eyre*
+  excerpt lacks X and Z, so exact full-key recovery is impossible from that
+  sample; the solver still recovers a readable plaintext with all occurring
+  letters correct, `0.969` confidence, and every other cipher family exact.
+  This is documented in the held-out test rather than hidden by loosening
+  other solver tests.

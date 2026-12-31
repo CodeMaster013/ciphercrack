@@ -7,7 +7,11 @@ description = "Deterministic, offline, single-binary classical cipher cracking s
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-ort = "=2.0.0-rc.15"       # ONNX Runtime inference (statically linked, embedded models)
+# ONNX Runtime inference (statically linked, embedded models). Pinned to this
+# 2.0.0 release candidate because the API used here (Session::run taking
+# &mut Session, one shared process Environment) may change in 2.0 stable.
+# Track https://github.com/pykeio/ort/releases before bumping.
+ort = "=2.0.0-rc.15"
 rayon = "1.10"            # data-parallel brute force & multi-start search
 clap = { version = "4", features = ["derive", "env"] }
 thiserror = "2"
