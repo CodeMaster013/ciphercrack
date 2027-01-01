@@ -1,0 +1,39 @@
+[package]
+name = "ciphercrack-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+# The fuzz crate depends on the parent crate by path.
+[dependencies.ciphercrack]
+path = ".."
+
+[[bin]]
+name = "fuzz_encoding"
+path = "fuzz_targets/fuzz_encoding.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_lossless"
+path = "fuzz_targets/fuzz_lossless.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_morse"
+path = "fuzz_targets/fuzz_morse.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

@@ -115,7 +115,7 @@ fn statistical_fingerprint_detects_plaintext_caesar_and_vigenere() {
     let plain_fp = statistical_fingerprint(PLAIN);
     assert!((plain_fp.ioc - 0.066).abs() < 0.02, "ioc={}", plain_fp.ioc);
     assert!(plain_fp.letter_count > 500);
-    assert!(plain_fp.all_uppercase_letters == false);
+    assert!(!plain_fp.all_uppercase_letters);
     assert!(plain_fp.bigram_ioc > 0.003);
 
     let caesar: String = PLAIN

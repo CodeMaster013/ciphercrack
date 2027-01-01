@@ -6,12 +6,20 @@ rust-version = "1.85"
 description = "Deterministic, offline, single-binary classical cipher cracking system"
 license = "MIT OR Apache-2.0"
 
+[features]
+default = ["ort"]
+no-ml = []
+ort = ["dep:ort"]
+
 [dependencies]
-# ONNX Runtime inference (statically linked, embedded models). Pinned to this
-# 2.0.0 release candidate because the API used here (Session::run taking
-# &mut Session, one shared process Environment) may change in 2.0 stable.
-# Track https://github.com/pykeio/ort/releases before bumping.
-ort = "=2.0.0-rc.15"
+# Pinned to RC — 2.0 stable not yet released (as of Dec 2026).
+# Upgrade checklist (see docs/ORT_UPGRADE.md):
+#   1. Read ort release notes for Session::run signature changes
+#   2. Adjust fingerprint/ml_classifier.rs and scoring/nlm_verifier.rs
+#   3. Rerun embedded-model parity tests + benchmarks
+#   4. Confirm libonnxruntime.a artifact matches new ort-sys version
+#   5. Re-verify static-PIE link (readelf -d → 0 NEEDED entries)
+ort = { version = "=2.0.0-rc.15", optional = true }
 rayon = "1.10"            # data-parallel brute force & multi-start search
 clap = { version = "4", features = ["derive", "env"] }
 thiserror = "2"

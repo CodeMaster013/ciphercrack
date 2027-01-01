@@ -10,11 +10,16 @@
 //! run inference, so the session lives behind a `Mutex`. This is only the
 //! ONNX Runtime handle, never search/optimization state.
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use std::sync::Mutex;
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::environment::Environment;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::session::builder::GraphOptimizationLevel;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::session::Session;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::value::Tensor;
 use serde::Serialize;
 
@@ -23,6 +28,7 @@ use crate::error::{Error, Result};
 use crate::fingerprint::features::extract_features;
 
 /// Embedded classifier model bytes.
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 static CLASSIFIER_MODEL: &[u8] = include_bytes!("../../models/cipher_classifier.onnx");
 
 /// Number of classifier classes.
@@ -95,11 +101,13 @@ pub struct ClassificationResult {
 }
 
 /// ONNX cipher-type classifier.
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 pub struct CipherClassifier {
     session: Mutex<Session>,
     _env: Environment,
 }
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 impl CipherClassifier {
     /// Load the classifier from ONNX model bytes.
     pub fn load(model_bytes: &[u8]) -> Result<Self> {
@@ -206,7 +214,54 @@ impl CipherClassifier {
     }
 }
 
-#[cfg(test)]
+/// Stub classifier used when ONNX Runtime support is compiled out
+/// (`--features no-ml`, or building without the optional `ort` feature).
+#[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+pub struct CipherClassifier {
+    _private: (),
+}
+
+#[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+impl CipherClassifier {
+    /// Load the classifier (always succeeds; classification returns an error).
+    pub fn load(_model_bytes: &[u8]) -> Result<Self> {
+        Ok(Self { _private: () })
+    }
+
+    /// Load the embedded classifier model.
+    pub fn load_embedded() -> Result<Self> {
+        Self::load(&[])
+    }
+
+    /// Feature vector used by the classifier (exposed for diagnostics/tests).
+    pub fn features(text: &str) -> [f32; FEATURE_DIM] {
+        extract_features(text)
+    }
+
+    /// Classification is unavailable without ONNX Runtime support.
+    pub fn classify(&self, _text: &str) -> Result<ClassificationResult> {
+        Err(Error::Model(
+            "ML classifier unavailable: built without ONNX Runtime (no-ml)".into(),
+        ))
+    }
+
+    /// Return the top-n class labels by probability (descending).
+    pub fn top_classes(&self, result: &ClassificationResult, n: usize) -> Vec<(MlClass, f32)> {
+        let mut pairs: Vec<(MlClass, f32)> = MlClass::ALL
+            .iter()
+            .map(|&c| (c, result.probabilities[c.index()]))
+            .collect();
+        pairs.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.0.index().cmp(&b.0.index()))
+        });
+        pairs.truncate(n);
+        pairs
+    }
+}
+
+#[cfg(all(test, feature = "ort", not(feature = "no-ml")))]
 mod tests {
     use super::*;
 

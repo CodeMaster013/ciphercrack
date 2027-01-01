@@ -13,17 +13,26 @@
 //! `&mut Session`. The `Mutex<Session>` here only serialises access to the
 //! ONNX Runtime session handle; it is not search/optimization state.
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use std::sync::Mutex;
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::environment::Environment;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::session::builder::GraphOptimizationLevel;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::session::Session;
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use ort::value::Tensor;
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 use crate::config::{NLM_BOS_ID, NLM_CONTEXT_LEN, NLM_VOCAB_SIZE};
-use crate::error::{Error, Result};
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
+use crate::error::Error;
+use crate::error::Result;
 
 /// Embedded NLM model bytes.
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 static CHAR_LM_MODEL: &[u8] = include_bytes!("../../models/char_lm.onnx");
 
 /// Calibration constants from `models/char_lm_meta.json`.
@@ -31,6 +40,7 @@ const NLM_ENGLISH_REF: f32 = -2.8949;
 const NLM_RANDOM_REF: f32 = -5.8976;
 
 /// Longest prefix of a candidate scored by the NLM (bounds latency on huge inputs).
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 const NLM_MAX_CHARS: usize = 2_000;
 
 /// Result of NLM verification for one candidate.
@@ -43,6 +53,7 @@ pub struct VerifiedCandidate {
 }
 
 /// Neural language model verifier.
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 pub struct NlmVerifier {
     session: Mutex<Session>,
     _env: Environment,
@@ -50,6 +61,7 @@ pub struct NlmVerifier {
     random_ref: f32,
 }
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 impl NlmVerifier {
     /// Load the verifier from ONNX model bytes.
     pub fn load(model_bytes: &[u8]) -> Result<Self> {
@@ -108,7 +120,7 @@ impl NlmVerifier {
         // full[i] = token at position i; full[0] is BOS, full[i+1] = ids[i].
         let t = ids.len();
         let rows = t; // one prediction per real character
-        let mut columns: Vec<Vec<i64>> = vec![Vec::with_capacity(rows); K];
+        let mut columns: Vec<Vec<i64>> = (0..K).map(|_| Vec::with_capacity(rows)).collect();
         for row in 0..rows {
             // Predict ids[row] = full[row + 1] from full[row+1-K ..= row].
             for (j, col) in columns.iter_mut().enumerate() {
@@ -214,7 +226,96 @@ impl NlmVerifier {
     }
 }
 
-#[cfg(test)]
+/// Stub NLM verifier used when ONNX Runtime support is compiled out
+/// (`--features no-ml`, or building without the optional `ort` feature).
+/// It reports a fixed quality of 0.5 so callers remain deterministic.
+#[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+pub struct NlmVerifier {
+    english_ref: f32,
+    random_ref: f32,
+}
+
+#[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+impl NlmVerifier {
+    /// Load the verifier (no model is loaded in the stub).
+    pub fn load(_model_bytes: &[u8]) -> Result<Self> {
+        Ok(Self {
+            english_ref: NLM_ENGLISH_REF,
+            random_ref: NLM_RANDOM_REF,
+        })
+    }
+
+    /// Load the embedded model (no-op in the stub).
+    pub fn load_embedded() -> Result<Self> {
+        Self::load(&[])
+    }
+
+    /// Encode text into the model's 29-symbol vocabulary.
+    pub fn tokenize(text: &str) -> Vec<i64> {
+        text.chars()
+            .map(|c| {
+                if c.is_ascii_uppercase() {
+                    (c as u8 - b'A') as i64
+                } else if c.is_ascii_lowercase() {
+                    (c as u8 - b'a') as i64
+                } else if matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c') {
+                    26
+                } else {
+                    27
+                }
+            })
+            .collect()
+    }
+
+    /// Fixed score for the stub implementation.
+    pub fn score(&self, _text: &str) -> Result<f32> {
+        Ok(self.english_ref)
+    }
+
+    /// Fixed quality of 0.5 for the stub implementation.
+    pub fn quality(&self, _nlm_score: f32) -> f32 {
+        0.5
+    }
+
+    pub fn english_ref(&self) -> f32 {
+        self.english_ref
+    }
+
+    pub fn random_ref(&self) -> f32 {
+        self.random_ref
+    }
+
+    /// Score and rank candidate plaintexts; all candidates receive quality 0.5
+    /// and ties are broken by n-gram score then plaintext.
+    pub fn verify(&self, candidates: &[(String, f32)]) -> Vec<VerifiedCandidate> {
+        let mut out: Vec<VerifiedCandidate> = candidates
+            .iter()
+            .map(|(plain, ngram)| {
+                let s = self.score(plain).unwrap_or(self.random_ref);
+                VerifiedCandidate {
+                    plaintext: plain.clone(),
+                    ngram_score: *ngram,
+                    nlm_score: s,
+                    nlm_quality: self.quality(s),
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.nlm_score
+                .partial_cmp(&a.nlm_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    b.ngram_score
+                        .partial_cmp(&a.ngram_score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| a.plaintext.cmp(&b.plaintext))
+        });
+        out
+    }
+}
+
+#[cfg(all(test, feature = "ort", not(feature = "no-ml")))]
 mod tests {
     use super::*;
 

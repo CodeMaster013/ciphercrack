@@ -22,6 +22,7 @@ use crate::error::{Error, Result};
 /// Embedded 4-gram table (canonical Practical Cryptography quadgrams).
 static QUADGRAM_DATA: &[u8] = include_bytes!("../../data/quadgrams.bin");
 /// Embedded 5-gram table (counted from the Project Gutenberg corpus).
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 static QUINTGRAM_DATA: &[u8] = include_bytes!("../../data/quintgrams.bin");
 
 const MAGIC: &[u8; 4] = b"NGM1";
@@ -300,6 +301,7 @@ impl NgramTable {
 }
 
 static QUAD_CACHE: OnceLock<std::result::Result<NgramTable, String>> = OnceLock::new();
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 static QUINT_CACHE: OnceLock<std::result::Result<NgramTable, String>> = OnceLock::new();
 
 /// Load (once) the embedded table of the given order.
@@ -309,10 +311,15 @@ pub fn table(order: u8) -> Result<&'static NgramTable> {
             .get_or_init(|| NgramTable::from_binary_bytes(QUADGRAM_DATA))
             .as_ref()
             .map_err(|e| Error::TableUnavailable(e.clone())),
+        #[cfg(all(feature = "ort", not(feature = "no-ml")))]
         5 => QUINT_CACHE
             .get_or_init(|| NgramTable::from_binary_bytes(QUINTGRAM_DATA))
             .as_ref()
             .map_err(|e| Error::TableUnavailable(e.clone())),
+        #[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+        5 => Err(Error::TableUnavailable(
+            "5-gram table is disabled in this build (no-ml)".into(),
+        )),
         other => Err(Error::InvalidNgramOrder(other)),
     }
 }

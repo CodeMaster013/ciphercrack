@@ -187,7 +187,8 @@ pub fn analyze_prepared(
     let score_table = table(order)?;
     let scorer = AdaptiveScorer::new(score_table, config.use_entropy_term);
 
-    let classifier = if config.no_ml {
+    let ml_disabled = cfg!(feature = "no-ml") || config.no_ml;
+    let classifier = if ml_disabled {
         warnings.push(
             "ML paths disabled (--no-ml): statistical fingerprint and n-gram scoring only"
                 .to_string(),
@@ -196,7 +197,7 @@ pub fn analyze_prepared(
     } else {
         Some(CipherClassifier::load_embedded()?)
     };
-    let nlm = if config.no_ml {
+    let nlm = if ml_disabled {
         None
     } else {
         Some(NlmVerifier::load_embedded()?)
@@ -230,7 +231,7 @@ pub fn analyze_prepared(
             encodings,
             fingerprint: fingerprint_report(&fp),
             warnings,
-            no_ml: config.no_ml,
+            no_ml: ml_disabled,
             max_depth,
         });
     }
@@ -324,7 +325,7 @@ pub fn analyze_prepared(
         encodings,
         fingerprint: fingerprint_report(&fp),
         warnings,
-        no_ml: config.no_ml,
+        no_ml: ml_disabled,
         max_depth,
     })
 }
@@ -488,7 +489,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         return Err(Error::EmptyInput);
     }
     let config = Config {
-        no_ml: cli.no_ml,
+        no_ml: cfg!(feature = "no-ml") || cli.no_ml,
         ngram_order_override: cli.ngram_order,
         use_entropy_term: cli.entropy_term,
         ..Config::default()

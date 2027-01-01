@@ -208,17 +208,26 @@ impl NgramScorer for AdaptiveScorer<'_> {
 /// enhancement, so requests for order 6 are clamped to 5 here and reported by
 /// [`validate_order_override`].
 pub fn select_order(input_len: usize, override_: Option<u8>) -> u8 {
-    match override_ {
-        Some(4) => 4,
-        Some(5) | Some(6) => 5,
-        Some(o) => o,
-        None => {
-            if input_len >= 100 {
-                5
-            } else {
-                4
+    #[cfg(all(feature = "ort", not(feature = "no-ml")))]
+    {
+        match override_ {
+            Some(4) => 4,
+            Some(5) | Some(6) => 5,
+            Some(o) => o,
+            None => {
+                if input_len >= 100 {
+                    5
+                } else {
+                    4
+                }
             }
         }
+    }
+    #[cfg(not(all(feature = "ort", not(feature = "no-ml"))))]
+    {
+        // Only the embedded 4-gram table is available without ONNX/ML support.
+        let _ = (input_len, override_);
+        4
     }
 }
 

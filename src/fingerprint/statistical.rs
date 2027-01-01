@@ -238,7 +238,7 @@ pub fn statistical_fingerprint(text: &str) -> StatisticalFingerprint {
     };
     let friedman_key_length = if l >= 26 && ioc > 0.0400 && ioc < 0.0667 {
         let est = (0.0667 - 0.0385) / (ioc - 0.0385);
-        if est.is_finite() && est >= 1.0 && est <= 60.0 {
+        if est.is_finite() && (1.0..=60.0).contains(&est) {
             Some(est)
         } else {
             None
@@ -286,7 +286,7 @@ pub fn statistical_fingerprint(text: &str) -> StatisticalFingerprint {
         (Some(k), Some(f)) if (k as f64 - f).abs() <= 2.0 => Some(k),
         (Some(_k), Some(f)) if f <= 2.5 => Some(f.round() as usize),
         (Some(k), _) => Some(k),
-        (None, Some(f)) if f >= 1.5 && f <= 24.0 => Some(f.round() as usize),
+        (None, Some(f)) if (1.5..=24.0).contains(&f) => Some(f.round() as usize),
         _ => None,
     };
 
@@ -333,7 +333,7 @@ pub fn statistical_fingerprint(text: &str) -> StatisticalFingerprint {
     let xor_like = non_ascii_ratio > 0.08
         || control_ratio > 0.001
         || (entropy > 5.2 && ioc < 0.05)
-        || (punct_ratio > 0.35 && (ioc < 0.05 || ioc > 0.15 || char_classes.alpha < 0.35))
+        || (punct_ratio > 0.35 && (!(0.05..=0.15).contains(&ioc) || char_classes.alpha < 0.35))
         || (ioc > 0.15 && char_classes.alpha < 0.5);
     let (suggested, confidence) = if length == 0 {
         (StatisticalClass::Unknown, 0.0)

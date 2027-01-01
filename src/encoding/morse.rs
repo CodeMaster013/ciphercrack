@@ -108,9 +108,8 @@ pub fn detect_and_decode(input: &str) -> Option<Vec<u8>> {
 
     for token in input.split_whitespace() {
         // A token may contain slashes, e.g. "---/.--" (word break without spaces).
-        let mut parts = token.split('/').peekable();
         let mut first_part = true;
-        while let Some(part) = parts.next() {
+        for part in token.split('/') {
             if !first_part {
                 pending_word_break = true;
             }
@@ -177,7 +176,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_patterns() {
-        assert!(detect_and_decode(".... .... ....").is_none() == false);
+        assert!(detect_and_decode(".... .... ....").is_some());
         assert!(detect_and_decode("........").is_none());
         assert!(detect_and_decode("hello world").is_none());
         assert!(detect_and_decode(".-.-.-.-.-.-").is_none());

@@ -151,8 +151,7 @@ pub fn solve_rail_fence(text: &str, ctx: &SolveContext<'_>) -> Result<SolveResul
             let mut ptr = vec![0usize; rails];
             let mut buf = [0u8; 300];
             let mut len = 0usize;
-            for i in 0..prefix_limit {
-                let r = pat[i];
+            for &r in pat.iter().take(prefix_limit) {
                 let idx = starts[r] + ptr[r];
                 ptr[r] += 1;
                 let ch = chars[idx];
@@ -682,12 +681,12 @@ pub fn solve_playfair(text: &str, ctx: &SolveContext<'_>) -> Result<SolveResult>
     // Polish the best two outcomes with steepest ascent (one pass) to squeeze
     // out local improvements cheaply (300 swap evaluations per pass).
     let polish_n = outcomes.len().min(2);
-    for i in 0..polish_n {
-        let key = outcomes[i].key.clone();
+    for outcome in outcomes.iter_mut().take(polish_n) {
+        let key = outcome.key.clone();
         let (pkey, pscore, _evals) = steepest_ascent(&evaluate, key, 1, deadline);
-        if pscore > outcomes[i].score {
-            outcomes[i].key = pkey;
-            outcomes[i].score = pscore;
+        if pscore > outcome.score {
+            outcome.key = pkey;
+            outcome.score = pscore;
         }
     }
     sort_outcomes_desc(&mut outcomes);

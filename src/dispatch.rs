@@ -183,29 +183,22 @@ mod tests {
             let res = solve(text, ct, &ctx, 3);
             assert!(res.is_ok(), "routing failed for {ct:?}: {res:?}");
         }
-        assert!(matches!(
-            solve(text, &CipherType::Hill, &ctx, 3),
-            Ok(_)
-        ));
-        assert!(matches!(solve(text, &CipherType::Xor, &ctx, 3), Ok(_)));
-        assert!(matches!(
-            solve(
-                text,
-                &CipherType::Transposition { variant: TranspoVariant::Columnar },
-                &ctx,
-                3
-            ),
-            Ok(_)
-        ));
-        assert!(matches!(
-            solve(
-                text,
-                &CipherType::Transposition { variant: TranspoVariant::Playfair },
-                &ctx,
-                3
-            ),
-            Ok(_)
-        ));
+        assert!(solve(text, &CipherType::Hill, &ctx, 3).is_ok());
+        assert!(solve(text, &CipherType::Xor, &ctx, 3).is_ok());
+        assert!(solve(
+            text,
+            &CipherType::Transposition { variant: TranspoVariant::Columnar },
+            &ctx,
+            3
+        )
+        .is_ok());
+        assert!(solve(
+            text,
+            &CipherType::Transposition { variant: TranspoVariant::Playfair },
+            &ctx,
+            3
+        )
+        .is_ok());
         // Composite with zero depth must be refused.
         let composite = CipherType::Composite {
             inner: Box::new(CipherType::Monoalphabetic { variant: MonoVariant::Caesar }),

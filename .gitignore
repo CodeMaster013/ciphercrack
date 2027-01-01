@@ -1,5 +1,6 @@
 # Cargo build artifacts
 /target/
+/fuzz/target/
 
 # Python caches
 __pycache__/

@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install static archives
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libc6-dev libstdc++-dev
+
+          check_archive() {
+            local pattern="$1"
+            local package="$2"
+            # Word splitting is intentional so the glob expands.
+            if ! ls $pattern >/dev/null 2>&1; then
+              echo "::error::Missing static archive '$pattern'. Install package '$package' (for example: sudo apt-get install -y $package)."
+              exit 1
+            fi
+          }
+
+          check_archive /usr/lib/x86_64-linux-gnu/libc.a libc6-dev
+          check_archive /usr/lib/x86_64-linux-gnu/libm.a libc6-dev
+          check_archive /usr/lib/x86_64-linux-gnu/libstdc++.a libstdc++-dev
+          check_archive '/usr/lib/gcc/x86_64-linux-gnu/*/libgcc.a' gcc
+          check_archive '/usr/lib/gcc/x86_64-linux-gnu/*/libgcc_eh.a' gcc
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Verify static-PIE binary
+        run: |
+          set -euo pipefail
+          bin=target/release/ciphercrack
+
+          if ! file "$bin" | grep -q "static-pie"; then
+            echo "::error::$bin is not a static-pie executable"
+            file "$bin"
+            exit 1
+          fi
+
+          if ! ldd "$bin" | grep -q "statically linked"; then
+            echo "::error::$bin is not statically linked"
+            ldd "$bin" || true
+            exit 1
+          fi
+
+          needed=$(readelf -d "$bin" | grep -c NEEDED || true)
+          echo "NEEDED entries: $needed"
+          if [ "$needed" -ne 0 ]; then
+            echo "::error::$bin has $needed NEEDED entries (expected 0)"
+            readelf -d "$bin"
+            exit 1
+          fi
+
+      - name: Test
+        run: cargo test
+
+      - name: Benchmark smoke run
+        run: cargo bench --bench solve_bench
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    needs: build-test-bench
+    steps:
+      - uses: actions/checkout@v4
+
+      # cargo-fuzz requires nightly for the sanitizer flags (-Zsanitizer).
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Fuzz encoding target (10s smoke)
+        run: cargo fuzz run fuzz_encoding -- -max_total_time=10
+
+      - name: Fuzz lossless target (10s smoke)
+        run: cargo fuzz run fuzz_lossless -- -max_total_time=10
+
+      - name: Fuzz Morse target (10s smoke)
+        run: cargo fuzz run fuzz_morse -- -max_total_time=10

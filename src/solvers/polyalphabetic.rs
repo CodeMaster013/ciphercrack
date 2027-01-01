@@ -245,9 +245,7 @@ pub fn solve(
         if hint >= 1 && hint <= max_len_cap && !chosen.contains(&hint) {
             // Ensure the hint can be evaluated even if its length exceeds the
             // data-based scan cap.
-            if hint <= max_len {
-                chosen.push(hint);
-            } else if hint <= n / 2 {
+            if hint <= max_len || hint <= n / 2 {
                 chosen.push(hint);
             }
         }

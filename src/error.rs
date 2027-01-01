@@ -48,6 +48,7 @@ pub enum Error {
     Cli(String),
 }
 
+#[cfg(all(feature = "ort", not(feature = "no-ml")))]
 impl From<ort::Error> for Error {
     fn from(value: ort::Error) -> Self {
         Error::Model(value.to_string())

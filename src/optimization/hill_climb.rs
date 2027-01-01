@@ -121,6 +121,7 @@ where
 /// restart 0); missing seeds are filled with random permutations. Each restart
 /// first runs stochastic hill climbing (`random_iters` swaps, tolerance
 /// `patience`) then a steepest-ascent polish (`polish_passes`).
+#[allow(clippy::too_many_arguments)]
 pub fn hill_climb_restarts<F>(
     evaluate: &F,
     dim: usize,

@@ -44,8 +44,8 @@ pub fn solve(ciphertext: &str, variant: MonoVariant, ctx: &SolveContext<'_>) -> 
 
 fn mapping_for_caesar_decrypt(shift: u8) -> [u8; 26] {
     let mut map = [0u8; 26];
-    for c in 0..26usize {
-        map[c] = ((c + 26 - (shift as usize % 26)) % 26) as u8;
+    for (c, slot) in map.iter_mut().enumerate() {
+        *slot = ((c + 26 - (shift as usize % 26)) % 26) as u8;
     }
     map
 }
@@ -242,7 +242,7 @@ pub fn solve_substitution(text: &str, ctx: &SolveContext<'_>) -> Result<SolveRes
         let hc = hill_climb_restarts(
             &evaluate,
             26,
-            &[seed_key.clone()],
+            std::slice::from_ref(&seed_key),
             hc_restarts,
             (ctx.config.substitution_sa_iters / 3).max(500),
             200,

@@ -147,10 +147,10 @@ pub fn solve(text: &str, ctx: &SolveContext<'_>) -> Result<SolveResult> {
         return Err(Error::NoSolution("Hill: no letters in input".into()));
     }
     let scorer = ctx.scorer;
-    let prefix_cap = ctx.config.hill_prune_prefix_chars.max(2).min(1200);
+    let prefix_cap = ctx.config.hill_prune_prefix_chars.clamp(2, 1200);
     let prefix_n = codes.len().min(prefix_cap);
     let prefix_n = if prefix_n % 2 == 1 {
-        if prefix_n + 1 <= codes.len() {
+        if prefix_n < codes.len() {
             prefix_n + 1
         } else {
             prefix_n - 1
@@ -158,7 +158,6 @@ pub fn solve(text: &str, ctx: &SolveContext<'_>) -> Result<SolveResult> {
     } else {
         prefix_n
     };
-    let prefix_n = prefix_n.max(0);
 
     // Evaluate every matrix on the prefix.
     let scored: Vec<(f32, usize)> = invertible_matrices()
